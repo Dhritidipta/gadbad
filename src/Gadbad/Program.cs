@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net.Sockets;
 using Gadbad;
 using Microsoft.AspNetCore.Connections;
 
@@ -11,9 +12,9 @@ try
     app = GadbadApp.Build(options);
     await app.StartAsync();
 }
-catch (IOException error) when (error.InnerException is AddressInUseException)
+catch (Exception error) when (error is IOException { InnerException: AddressInUseException } or SocketException)
 {
-    Console.Error.WriteLine($"{error.Message}");
+    Console.Error.WriteLine($"Could not open a port. {error.Message}");
     Console.Error.WriteLine("Is Gadbad already running? To use other ports: --port 5100 --proxy-port 5200 --demo-port 5300");
     return 1;
 }

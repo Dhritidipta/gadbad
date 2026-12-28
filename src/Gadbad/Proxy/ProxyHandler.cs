@@ -16,6 +16,12 @@ public sealed class ProxyHandler(
     /// <summary>Marks an answer that Gadbad has touched, so it is easy to tell in the browser's developer tools.</summary>
     public const string MarkerHeader = "X-Gadbad";
 
+    /// <summary>
+    /// Aborting a connection also throws away what the client has not read yet. A short wait lets the first
+    /// half of a cut off answer arrive.
+    /// </summary>
+    private static readonly TimeSpan TimeToReadHalf = TimeSpan.FromMilliseconds(100);
+
     public async Task HandleAsync(HttpContext context)
     {
         var current = settings.Current;
@@ -291,6 +297,7 @@ public sealed class ProxyHandler(
         if (!complete)
         {
             visit.Exchange = visit.Exchange with { Outcome = Outcome.CutOff };
+            await Task.Delay(TimeToReadHalf, context.RequestAborted);
             context.Abort();
         }
         else if (recording && !capture.Truncated)

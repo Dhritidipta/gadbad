@@ -91,6 +91,8 @@ One ASP.NET Core program on three ports, plus a page in plain JavaScript. There 
 | `Traffic`, `Tape`, `Storage` | What is remembered, in memory and on disk |
 | `Api`, `Demo`, `wwwroot` | The dashboard, and the sample API and apps |
 
+`dotnet run` starts the program through `dotnet.exe` instead of building an `.exe`, because Windows Smart App Control can block a new unsigned one.
+
 Run the tests with `dotnet test`. They start a real proxy and a real API on free ports.
 
 ## Licence

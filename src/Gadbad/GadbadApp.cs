@@ -22,6 +22,8 @@ public static class GadbadApp
         // Refusing other host names stops a website from reaching this server through a DNS trick.
         builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        // Program.cs explains a failed start in a line or two, so leave out the stack trace.
+        builder.Logging.AddFilter("Microsoft.Extensions.Hosting", LogLevel.None);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
