@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Gadbad</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1 class="wordmark"><span lang="hi" aria-hidden="true">गड़बड़</span> <span class="wordmark-latin">Gadbad</span></h1>
+
+    <div class="route">
+      <div class="stop">
+        <span class="stop-label">Point your app at</span>
+        <button type="button" class="address" id="copy-proxy" title="Copy this address"></button>
+      </div>
+      <span class="route-line" aria-hidden="true"></span>
+      <form class="stop" id="target-form">
+        <label class="stop-label" for="target">Your real API</label>
+        <span class="target-row">
+          <input id="target" class="address" type="text" inputmode="url" spellcheck="false" autocomplete="off" aria-describedby="target-note">
+          <button type="submit" class="button" id="target-save" hidden>Connect</button>
+          <button type="button" class="link" id="target-demo" hidden>Use the demo API</button>
+        </span>
+        <span class="note" id="target-note" role="status"></span>
+      </form>
+    </div>
+
+    <div class="switches">
+      <fieldset class="segments" id="mode">
+        <legend class="stop-label">Answers come from</legend>
+        <span class="segment-row">
+          <label><input type="radio" name="mode" value="live"><span>Live API</span></label>
+          <label><input type="radio" name="mode" value="record"><span>Live, recording</span></label>
+          <label><input type="radio" name="mode" value="replay"><span>Tape</span></label>
+        </span>
+      </fieldset>
+      <p class="note"><span id="tape-note" role="status"></span> <button type="button" class="link" id="erase-tape" hidden></button></p>
+    </div>
+  </header>
+
+  <main>
+    <section class="chart" aria-labelledby="chart-title">
+      <div class="chart-head">
+        <h2 id="chart-title">Every request, as a train on the line</h2>
+        <ul class="legend" aria-label="Key">
+          <li><span class="key key-ok"></span>Passed</li>
+          <li><span class="key key-held"></span>Held up</li>
+          <li><span class="key key-bad"></span>Failed</li>
+          <li><span class="key key-tape"></span>From the tape</li>
+        </ul>
+        <div class="chart-actions">
+          <button type="button" class="button" id="sample"></button>
+          <button type="button" class="button quiet" id="pause" aria-pressed="false">Pause</button>
+        </div>
+      </div>
+      <div class="chart-body">
+        <canvas id="graph" aria-hidden="true"></canvas>
+        <p class="chart-empty" id="chart-empty" hidden></p>
+        <div class="tip" id="graph-tip" hidden></div>
+      </div>
+    </section>
+
+    <div class="columns">
+      <section class="faults" aria-labelledby="faults-title">
+        <div class="section-head">
+          <h2 id="faults-title">Faults</h2>
+          <label class="switch"><input type="checkbox" role="switch" id="faults-on"><span class="track" aria-hidden="true"></span><span id="faults-on-label"></span></label>
+        </div>
+        <ul class="rules" id="rules"></ul>
+        <p class="note" id="rules-empty" hidden>No faults. Every request passes through untouched.</p>
+        <button type="button" class="button primary" id="add-rule">Add a fault</button>
+
+        <h3>Or set a scene</h3>
+        <p class="note">A scene replaces the faults above.</p>
+        <ul class="scenes" id="scenes"></ul>
+      </section>
+
+      <section class="results" aria-label="Results">
+        <div class="tabs" role="tablist" aria-label="Results">
+          <button type="button" role="tab" id="tab-coping" aria-controls="panel-coping" aria-selected="true">How your app coped</button>
+          <button type="button" role="tab" id="tab-traffic" aria-controls="panel-traffic" aria-selected="false" tabindex="-1">Requests</button>
+        </div>
+
+        <div role="tabpanel" id="panel-coping" aria-labelledby="tab-coping" tabindex="0">
+          <ul class="reports" id="reports" aria-label="Summary by client"></ul>
+          <ul class="incidents" id="incidents" aria-label="Failures and what happened next"></ul>
+          <p class="empty" id="coping-empty">No failures yet. When a request fails, this shows whether your app tried again, how long it paused, and whether the retry was safe.</p>
+        </div>
+
+        <div role="tabpanel" id="panel-traffic" aria-labelledby="tab-traffic" tabindex="0" hidden>
+          <div class="filters">
+            <input type="search" id="search" placeholder="Filter by path, method or client" aria-label="Filter requests">
+            <label class="check"><input type="checkbox" id="only-trouble"> Only failures and faults</label>
+            <button type="button" class="link" id="clear">Clear</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Time</th><th scope="col">Request</th><th scope="col">What happened</th><th scope="col" class="number">Took</th></tr></thead>
+              <tbody id="traffic"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="traffic-empty"></p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="rule-dialog" aria-labelledby="rule-dialog-title"></dialog>
+  <dialog id="detail" class="drawer" aria-labelledby="detail-title"></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <noscript><p class="empty">The dashboard needs JavaScript. The proxy works without it.</p></noscript>
+</body>
+</html>
