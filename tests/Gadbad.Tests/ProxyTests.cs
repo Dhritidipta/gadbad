@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -213,6 +214,65 @@ public class ProxyTests
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(Outcome.NotOnTape, (await host.LatestAsync()).Outcome);
     }
+
+    [Fact]
+    public async Task Keeps_headers_that_are_not_ascii()
+    {
+        await using var host = await GadbadHost.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/latin");
+        request.Headers.TryAddWithoutValidation("X-Name", "ধৃতি");
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal("ধৃতি", response.Headers.GetValues("X-Echo").Single());
+    }
+
+    [Fact]
+    public async Task Carries_a_websocket()
+    {
+        await using var host = await GadbadHost.StartAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var socket = new ClientWebSocket();
+        socket.Options.AddSubProtocol("json");
+
+        await socket.ConnectAsync(ChatOf(host), limit.Token);
+        await socket.SendAsync("namaskar"u8.ToArray(), WebSocketMessageType.Text, true, limit.Token);
+        var buffer = new byte[100];
+        var received = await socket.ReceiveAsync(buffer, limit.Token);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token);
+
+        Assert.Equal("json", socket.SubProtocol);
+        Assert.Equal("namaskar", Encoding.UTF8.GetString(buffer, 0, received.Count));
+        Assert.Equal("bye", socket.CloseStatusDescription);
+        var exchange = await host.LatestAsync();
+        Assert.Equal((Outcome.Passed, 101, 8), (exchange.Outcome, exchange.Status, exchange.ResponseBytes));
+    }
+
+    [Fact]
+    public async Task Refuses_a_websocket_when_a_fault_strikes()
+    {
+        await using var host = await GadbadHost.StartAsync(Rule(new() { Kind = FaultKind.Status, StatusCode = 503 }));
+        using var socket = new ClientWebSocket();
+
+        await Assert.ThrowsAsync<WebSocketException>(() => socket.ConnectAsync(ChatOf(host), CancellationToken.None));
+
+        Assert.Equal(Outcome.Refused, (await host.LatestAsync()).Outcome);
+    }
+
+    [Fact]
+    public async Task Closes_the_log_when_a_websocket_client_vanishes()
+    {
+        await using var host = await GadbadHost.StartAsync();
+        using (var socket = new ClientWebSocket())
+        {
+            await socket.ConnectAsync(ChatOf(host), CancellationToken.None);
+            socket.Abort();
+        }
+
+        Assert.False((await host.LatestAsync()).IsFailure);
+    }
+
+    private static Uri ChatOf(GadbadHost host) => new(host.Addresses.Proxy.Replace("http:", "ws:", StringComparison.Ordinal) + "/chat");
 
     private static FaultRule Rule(FaultSettings fault) => new() { Name = fault.Kind.ToString(), Fault = fault };
 }

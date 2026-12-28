@@ -6,6 +6,7 @@ const ORDER = ['good', 'shaky', 'bad', 'watching'];
 
 export function renderCoping(incidents, onOpen) {
   byId('coping-empty').hidden = incidents.length > 0;
+  byId('report-foot').hidden = incidents.length === 0;
   byId('reports').replaceChildren(...summarise(incidents).map(reportRow));
   showList(byId('incidents'), incidents.slice(0, SHOWN), {
     key: (incident) => incident.id,

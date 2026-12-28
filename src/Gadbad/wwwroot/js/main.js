@@ -3,6 +3,7 @@ import { renderCoping } from './coping.js';
 import { openDetail } from './detail.js';
 import { byId, copy, toast } from './dom.js';
 import { Graph } from './graph.js';
+import { writeReport } from './report.js';
 import { editRule, renderRules } from './rules.js';
 import { TrafficTable } from './traffic.js';
 
@@ -166,6 +167,7 @@ function setUpControls() {
   byId('target-demo').addEventListener('click', () => connect(state.demoUrl));
   byId('mode').addEventListener('change', (event) => send('PUT', '/mode', { mode: event.target.value }));
   byId('faults-on').addEventListener('change', (event) => send('PUT', '/faults', { on: event.target.checked }));
+  byId('copy-report').addEventListener('click', async () => copy(writeReport(await get('/coping'), state.rules), 'the report'));
   byId('add-rule').addEventListener('click', () => editRule());
   byId('sample').addEventListener('click', () => send(state.sampleRunning ? 'DELETE' : 'POST', '/sample'));
   byId('clear').addEventListener('click', () => send('DELETE', '/traffic'));
@@ -175,6 +177,12 @@ function setUpControls() {
     event.target.setAttribute('aria-pressed', paused);
   });
 }
+
+window.addEventListener('unhandledrejection', (event) => {
+  event.preventDefault();
+  console.warn(event.reason);
+  toast(event.reason?.message === 'Failed to fetch' ? 'Gadbad is not answering. Is it still running?' : event.reason?.message ?? 'That did not work.');
+});
 
 setUpTabs();
 setUpControls();

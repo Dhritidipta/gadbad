@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.WebSockets;
 using System.Text.Json;
 using Gadbad.Faults;
 using Gadbad.Storage;
@@ -17,12 +18,6 @@ public sealed class ProxyHandler(
 
     public async Task HandleAsync(HttpContext context)
     {
-        if (context.Request.Headers.ContainsKey("Upgrade"))
-        {
-            await WriteProblemAsync(context, StatusCodes.Status501NotImplemented, "Gadbad does not carry WebSockets. Point WebSocket traffic straight at the API.");
-            return;
-        }
-
         var current = settings.Current;
         var visit = new Visit(context, current, Stopwatch.StartNew(), clock.GetUtcNow());
 
@@ -113,6 +108,12 @@ public sealed class ProxyHandler(
             return;
         }
 
+        if (context.WebSockets.IsWebSocketRequest)
+        {
+            await CarryWebSocketAsync(visit);
+            return;
+        }
+
         using var answer = visit.Settings.Mode == ProxyMode.Replay ? await FindOnTapeAsync(visit) : await AskApiAsync(visit);
         if (answer is not null)
         {
@@ -147,11 +148,54 @@ public sealed class ProxyHandler(
             return Answer.From(entry);
         }
 
+        await RefuseReplayAsync(visit, "this request is not on the tape. Switch to Record and make it once.");
+        return null;
+    }
+
+    private static async Task RefuseReplayAsync(Visit visit, string reason)
+    {
         visit.Exchange = visit.Exchange with { Outcome = Outcome.NotOnTape, Status = StatusCodes.Status404NotFound };
         visit.Context.Response.Headers[MarkerHeader] = "not-on-tape";
-        await WriteProblemAsync(visit, StatusCodes.Status404NotFound,
-            "Gadbad is replaying, and this request is not on the tape. Switch to Record and make it once.");
-        return null;
+        await WriteProblemAsync(visit, StatusCodes.Status404NotFound, $"Gadbad is replaying, and {reason}");
+    }
+
+    /// <summary>
+    /// Delays, error statuses and drops strike before the connection opens, as they would for any request.
+    /// Faults that change an answer's body don't apply, because a WebSocket has no single answer.
+    /// </summary>
+    private async Task CarryWebSocketAsync(Visit visit)
+    {
+        var context = visit.Context;
+        if (visit.Settings.Mode == ProxyMode.Replay)
+        {
+            await RefuseReplayAsync(visit, "a tape can't hold WebSockets.");
+            return;
+        }
+
+        visit.Exchange = visit.Exchange with { ForwardedMs = visit.ElapsedMs };
+        traffic.Update(visit.Exchange);
+
+        ClientWebSocket toApi;
+        try
+        {
+            toApi = await api.OpenWebSocketAsync(
+                visit.Settings.Target, visit.RawPathAndQuery, ForwardedHeaders(visit),
+                context.WebSockets.WebSocketRequestedProtocols, context.RequestAborted);
+        }
+        catch (WebSocketException error)
+        {
+            await ReportApiDownAsync(visit, error);
+            return;
+        }
+
+        using (toApi)
+        using (var toClient = await context.WebSockets.AcceptWebSocketAsync(toApi.SubProtocol))
+        {
+            visit.Exchange = visit.Exchange with { Outcome = Outcome.Passed, Status = StatusCodes.Status101SwitchingProtocols };
+            traffic.Update(visit.Exchange);
+            var bytes = await WebSocketTunnel.RunAsync(toClient, toApi, context.RequestAborted);
+            visit.Exchange = visit.Exchange with { AnsweredMs = visit.ElapsedMs, ResponseBytes = bytes };
+        }
     }
 
     private async Task<Answer?> AskApiAsync(Visit visit)
@@ -169,12 +213,16 @@ public sealed class ProxyHandler(
         }
         catch (HttpRequestException error)
         {
-            visit.Exchange = visit.Exchange with { Outcome = Outcome.ApiDown, Status = StatusCodes.Status502BadGateway };
-            visit.Context.Response.Headers[MarkerHeader] = "api-down";
-            await WriteProblemAsync(visit, StatusCodes.Status502BadGateway,
-                $"Gadbad could not reach {visit.Settings.Target}: {error.Message}");
+            await ReportApiDownAsync(visit, error);
             return null;
         }
+    }
+
+    private static Task ReportApiDownAsync(Visit visit, Exception error)
+    {
+        visit.Exchange = visit.Exchange with { Outcome = Outcome.ApiDown, Status = StatusCodes.Status502BadGateway };
+        visit.Context.Response.Headers[MarkerHeader] = "api-down";
+        return WriteProblemAsync(visit, StatusCodes.Status502BadGateway, $"Gadbad could not reach {visit.Settings.Target}: {error.Message}");
     }
 
     private async Task DeliverAsync(Visit visit, Answer answer)

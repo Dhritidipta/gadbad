@@ -36,7 +36,7 @@ If your app runs in a browser, its API calls keep the CORS headers that your API
 
 Each fault has a method, a path pattern, a chance, and an optional number of hits after which it stops. The last one lets you test recovery. Faults apply from top to bottom.
 
-**How your app coped** looks at what followed each failure. It checks whether the app tried again, whether its pauses grew, whether it waited as long as `Retry-After` asked, and whether it repeated a `POST` without an `Idempotency-Key`.
+**How your app coped** looks at what followed each failure. It checks whether the app tried again, whether its pauses grew, whether it waited as long as `Retry-After` asked, and whether it repeated a `POST` without an `Idempotency-Key`. You can copy the result as Markdown for a pull request.
 
 **The tape** keeps the latest answer to each distinct request. Choose *Live, recording*, use your app, then choose *Tape*. Your app now works with the API switched off, and faults still apply.
 
@@ -76,7 +76,7 @@ Give the rule an `id` of your own if you want to reset its count with `POST /api
 - The tape is a file, and it holds whatever your API answered. Session cookies are left out. Everything else is stored as it came.
 - It asks the API for uncompressed answers, so that it can show and mangle them.
 - It accepts untrusted HTTPS certificates from this computer only.
-- WebSockets are not supported. Server-sent events are.
+- WebSockets, SignalR and server-sent events pass through. Delays, error statuses and drops strike when a WebSocket opens, not between its messages, and a tape can't hold one.
 - It can only see requests. If your app sends the same request twice within a minute of a failure, for example by polling, that counts as a retry.
 
 ## How it is built

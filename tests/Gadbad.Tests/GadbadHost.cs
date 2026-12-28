@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Gadbad.Api;
@@ -51,6 +52,11 @@ public sealed class GadbadHost : IAsyncDisposable
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls(url);
+        builder.WebHost.ConfigureKestrel(k =>
+        {
+            k.RequestHeaderEncodingSelector = _ => Encoding.UTF8;
+            k.ResponseHeaderEncodingSelector = _ => Encoding.UTF8;
+        });
         var api = builder.Build();
         MapApi(api, url);
         await api.StartAsync();
@@ -105,7 +111,8 @@ public sealed class GadbadHost : IAsyncDisposable
 
     private (HttpClient Client, HttpClient Dashboard) CreateClients()
     {
-        var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false })
+        var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
+            RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8, ResponseHeaderEncodingSelector = (_, _) => Encoding.UTF8 })
         {
             BaseAddress = new Uri(Addresses.Proxy),
         };
@@ -116,6 +123,27 @@ public sealed class GadbadHost : IAsyncDisposable
 
     private static void MapApi(WebApplication api, string url)
     {
+        api.UseWebSockets();
+        api.Map("/chat", async (HttpContext context) =>
+        {
+            using var socket = await context.WebSockets.AcceptWebSocketAsync(context.WebSockets.WebSocketRequestedProtocols.FirstOrDefault());
+            var buffer = new byte[1024];
+            while (true)
+            {
+                var received = await socket.ReceiveAsync(buffer, context.RequestAborted);
+                if (received.CloseStatus is not null)
+                {
+                    await socket.CloseAsync(received.CloseStatus.Value, "bye", context.RequestAborted);
+                    return;
+                }
+
+                await socket.SendAsync(buffer.AsMemory(0, received.Count), received.MessageType, received.EndOfMessage, context.RequestAborted);
+            }
+        });
+        api.MapGet("/latin", (HttpContext context) =>
+        {
+            context.Response.Headers["X-Echo"] = context.Request.Headers["X-Name"];
+        });
         var count = 0;
         api.MapGet("/dish", () => new { id = 7, name = "Kathi roll", tags = new[] { "wrap", "egg" } });
         api.MapGet("/count", () => Interlocked.Increment(ref count));

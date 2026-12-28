@@ -33,7 +33,7 @@ public static class HeaderRules
         var skipped = NamedByConnection(headers);
         foreach (var (name, value) in headers)
         {
-            if (HopByHop.Contains(name) || skipped.Contains(name) || Is(name, "Host") || Is(name, "Accept-Encoding") || Is(name, "Content-Length"))
+            if (HopByHop.Contains(name) || skipped.Contains(name) || Is(name, "Host") || Is(name, "Accept-Encoding") || Is(name, "Content-Length") || Is(name, "Expect"))
             {
                 continue;
             }
@@ -43,6 +43,17 @@ public static class HeaderRules
                 message.Content?.Headers.TryAddWithoutValidation(name, value);
             }
         }
+    }
+
+    /// <summary>Keeps the headers that a WebSocket handshake doesn't write by itself.</summary>
+    public static HeaderList ForWebSocket(HeaderList headers)
+    {
+        var skipped = NamedByConnection(headers);
+        return
+        [
+            .. headers.Where(h => !HopByHop.Contains(h.Key) && !skipped.Contains(h.Key) && !Is(h.Key, "Host")
+                && !h.Key.StartsWith("Sec-WebSocket-", StringComparison.OrdinalIgnoreCase)),
+        ];
     }
 
     /// <summary>Keeps the response headers that may travel on, and points redirects back at the proxy.</summary>

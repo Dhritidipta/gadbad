@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.WebSockets;
+using System.Text;
 
 namespace Gadbad.Proxy;
 
@@ -12,6 +14,9 @@ public sealed class ApiClient : IDisposable
         UseCookies = false,
         UseProxy = false,
         AutomaticDecompression = DecompressionMethods.None,
+        // Latin-1 keeps every byte of a header as it was.
+        RequestHeaderEncodingSelector = (_, _) => Encoding.Latin1,
+        ResponseHeaderEncodingSelector = (_, _) => Encoding.Latin1,
         ConnectTimeout = TimeSpan.FromSeconds(10),
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         SslOptions =
@@ -39,8 +44,7 @@ public sealed class ApiClient : IDisposable
         RequestBody body,
         CancellationToken cancellation)
     {
-        var address = target.GetLeftPart(UriPartial.Authority) + target.AbsolutePath.TrimEnd('/') + rawPathAndQuery;
-        using var message = new HttpRequestMessage(new HttpMethod(method), address);
+        using var message = new HttpRequestMessage(new HttpMethod(method), AddressOf(target, rawPathAndQuery));
 
         if (body.Bytes.Length > 0 || HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method))
         {
@@ -51,6 +55,41 @@ public sealed class ApiClient : IDisposable
         var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
         return await Answer.FromAsync(response, cancellation);
     }
+
+    /// <summary>Opens a WebSocket to the real API with the client's headers.</summary>
+    public async Task<ClientWebSocket> OpenWebSocketAsync(
+        Uri target,
+        string rawPathAndQuery,
+        IReadOnlyList<KeyValuePair<string, string>> headers,
+        IEnumerable<string> protocols,
+        CancellationToken cancellation)
+    {
+        var address = new UriBuilder(AddressOf(target, rawPathAndQuery)) { Scheme = target.Scheme == Uri.UriSchemeHttps ? "wss" : "ws" };
+        var socket = new ClientWebSocket();
+        try
+        {
+            foreach (var group in HeaderRules.ForWebSocket(headers).GroupBy(h => h.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                socket.Options.SetRequestHeader(group.Key, string.Join(", ", group.Select(h => h.Value)));
+            }
+
+            foreach (var protocol in protocols)
+            {
+                socket.Options.AddSubProtocol(protocol);
+            }
+
+            await socket.ConnectAsync(address.Uri, _http, cancellation);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    private static string AddressOf(Uri target, string rawPathAndQuery) =>
+        target.GetLeftPart(UriPartial.Authority) + target.AbsolutePath.TrimEnd('/') + rawPathAndQuery;
 
     public void Dispose() => _http.Dispose();
 }

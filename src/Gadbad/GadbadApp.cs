@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Gadbad.Api;
@@ -24,6 +25,8 @@ public static class GadbadApp
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
+            kestrel.RequestHeaderEncodingSelector = _ => Encoding.Latin1;
+            kestrel.ResponseHeaderEncodingSelector = _ => Encoding.Latin1;
             kestrel.Limits.MaxRequestBodySize = RequestBody.MaxBytes;
             kestrel.ListenLocalhost(options.Port);
             kestrel.ListenLocalhost(options.ProxyPort);
@@ -34,7 +37,10 @@ public static class GadbadApp
         var app = builder.Build();
 
         app.MapWhen(context => context.Connection.LocalPort == options.ProxyPort, proxy =>
-            proxy.Run(context => context.RequestServices.GetRequiredService<ProxyHandler>().HandleAsync(context)));
+        {
+            proxy.UseWebSockets();
+            proxy.Run(context => context.RequestServices.GetRequiredService<ProxyHandler>().HandleAsync(context));
+        });
 
         app.MapWhen(context => context.Connection.LocalPort == options.DemoPort, demo =>
         {
@@ -55,7 +61,10 @@ public static class GadbadApp
     private static void AddServices(IServiceCollection services, Options options, Addresses addresses)
     {
         services.ConfigureHttpJsonOptions(json =>
-            json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
+        {
+            json.SerializerOptions.RespectNullableAnnotations = true;
+            json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+        });
 
         services.AddSingleton(addresses);
         services.AddSingleton(TimeProvider.System);

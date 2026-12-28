@@ -88,6 +88,16 @@ public class DashboardApiTests
     }
 
     [Fact]
+    public async Task Refuses_a_rule_with_null_where_a_value_belongs()
+    {
+        await using var host = await GadbadHost.StartAsync();
+
+        using var response = await host.Dashboard.PostAsJsonAsync("/api/rules", new { path = (string?)null });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Hides_secrets_and_sends_a_request_again()
     {
         await using var host = await GadbadHost.StartAsync();

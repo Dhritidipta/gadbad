@@ -209,10 +209,11 @@ public static class CopingAnalyst
     private static bool RepeatsAreRisky(Exchange exchange) =>
         (HttpMethods.IsPost(exchange.Method) || HttpMethods.IsPatch(exchange.Method)) && !exchange.HasIdempotencyKey;
 
-    private static bool IsSlowOnPurpose(Exchange exchange) => exchange.Faults.Count > 0 && exchange.FinishedMs >= SlowMs;
+    private static bool IsSlowOnPurpose(Exchange exchange) =>
+        exchange.Faults.Count > 0 && exchange.FinishedMs >= SlowMs && exchange.Status != StatusCodes.Status101SwitchingProtocols;
 
     private static DateTimeOffset FinishOf(Exchange exchange) =>
         exchange.FinishedMs is { } ms ? exchange.StartedAt.AddMilliseconds(ms) : DateTimeOffset.MaxValue;
 
-    private static string Duration(double ms) => ms < 1000 ? ms < 1 ? "under 1 ms" : $"{ms:0} ms" : FormattableString.Invariant($"{ms / 1000:0.0} s");
+    private static string Duration(double ms) => ms < 1000 ? $"{Math.Max(1, ms):0} ms" : FormattableString.Invariant($"{ms / 1000:0.0} s");
 }
