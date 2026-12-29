@@ -2,11 +2,21 @@
 
 Gadbad is Hindi and Bengali for "something has gone wrong". This is a small proxy that sits between your app and your API and makes things go wrong on purpose. Then it tells you how well your app coped.
 
+## What it is for
+
+Most apps are only tried against an API that works. Gadbad shows what yours does when the API is slow, fails or answers nonsense, before your users find out.
+
 ![The dashboard: a train chart of requests, a list of faults, and a report on two client apps](docs/dashboard.png)
 
 ## Run it
 
-You need the .NET 10 SDK. Nothing else is downloaded.
+Install the [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) ASP.NET Core Runtime, or the SDK, which includes it. Download `gadbad.zip` from the [latest release](https://github.com/Dhritidipta/gadbad/releases/latest), unzip it, and run this in the unzipped folder:
+
+```
+dotnet Gadbad.dll
+```
+
+To run it from this repository instead, you need the SDK:
 
 ```
 dotnet run --project src/Gadbad
@@ -16,7 +26,7 @@ The dashboard opens at http://localhost:4100. Press **Send sample traffic** to s
 
 ## Use it with your own app
 
-1. Type your API's address in the dashboard, for example `https://localhost:7241`. Or start with `dotnet run --project src/Gadbad -- --target https://localhost:7241`.
+1. Type your API's address in the dashboard, for example `https://localhost:7241`. Or start with `dotnet Gadbad.dll --target https://localhost:7241`.
 2. Point your app at `http://localhost:4200` instead of the API.
 3. Add a fault, or choose a scene such as *Deploy in progress*.
 4. Use your app, and read **How your app coped**.
@@ -94,6 +104,10 @@ One ASP.NET Core program on three ports, plus a page in plain JavaScript. There 
 `dotnet run` starts the program through `dotnet.exe` instead of building an `.exe`, because Windows Smart App Control can block a new unsigned one.
 
 Run the tests with `dotnet test`. They start a real proxy and a real API on free ports.
+
+## Releases
+
+Every push to `main` runs the tests. To release, raise the version in `Directory.Build.props` in your change. When that reaches `main`, GitHub makes the release with its notes and download. A version that is already out is never replaced.
 
 ## Licence
 

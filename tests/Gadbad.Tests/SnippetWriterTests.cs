@@ -19,6 +19,11 @@ public class SnippetWriterTests
         },
         "http://localhost:4200");
 
+    private static Snippets Write(string method, string body) => SnippetWriter.Write(
+        new Exchange { Method = method, Path = "/" },
+        new ExchangeDetail { RequestBody = new CapturedBody(body, body.Length, false) },
+        "http://localhost:4200");
+
     [Fact]
     public void Never_includes_secrets() =>
         Assert.DoesNotContain("secret-token", Snippets.Curl + Snippets.PowerShell + Snippets.CSharp, StringComparison.Ordinal);
@@ -30,6 +35,18 @@ public class SnippetWriterTests
     [Fact]
     public void Quotes_for_powershell() =>
         Assert.Contains("""-Body '{"note":"it''s \"hot\""}'""", Snippets.PowerShell, StringComparison.Ordinal);
+
+    [Fact]
+    public void A_curly_quote_cannot_end_a_powershell_string() =>
+        Assert.Contains("-Body 'it\u2019\u2019s; calc'", Write("POST", "it\u2019s; calc").PowerShell, StringComparison.Ordinal);
+
+    [Fact]
+    public void An_odd_method_cannot_become_a_command()
+    {
+        var snippets = Write("X&calc&", "");
+        Assert.StartsWith("curl -X 'X&calc&' ", snippets.Curl, StringComparison.Ordinal);
+        Assert.StartsWith("Invoke-RestMethod -CustomMethod 'X&calc&' ", snippets.PowerShell, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Quotes_for_csharp()
