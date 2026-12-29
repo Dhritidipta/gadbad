@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Gadbad.Proxy;
 using Gadbad.Traffic;
 
@@ -26,9 +27,12 @@ public static class SnippetWriter
             CSharp(exchange.Method, url, headers, body));
     }
 
+    /// <summary>HTTP allows characters such as <c>&amp;</c> in a method, and those mean something to a shell.</summary>
+    private static bool IsPlain(string method) => method.All(char.IsAsciiLetter);
+
     private static string Curl(string method, string url, List<KeyValuePair<string, string>> headers, string? body)
     {
-        var lines = new List<string> { $"curl -X {method} {Quote(url)}" };
+        var lines = new List<string> { $"curl -X {(IsPlain(method) ? method : Quote(method))} {Quote(url)}" };
         lines.AddRange(headers.Select(h => $"  -H {Quote($"{h.Key}: {h.Value}")}"));
         if (body is not null)
         {
@@ -42,7 +46,7 @@ public static class SnippetWriter
 
     private static string PowerShell(string method, string url, List<KeyValuePair<string, string>> headers, string? body)
     {
-        var script = new StringBuilder($"Invoke-RestMethod -Method {method} -Uri {Quote(url)}");
+        var script = new StringBuilder($"Invoke-RestMethod {(IsPlain(method) ? $"-Method {method}" : $"-CustomMethod {Quote(method)}")} -Uri {Quote(url)}");
         var others = headers.Where(h => h.Key != "Content-Type").ToList();
         if (others.Count > 0)
         {
@@ -61,7 +65,8 @@ public static class SnippetWriter
 
         return script.ToString();
 
-        static string Quote(string text) => $"'{text.Replace("'", "''")}'";
+        // PowerShell also ends a string at a curly quote, so those are doubled too.
+        static string Quote(string text) => $"'{Regex.Replace(text, "['\u2018-\u201B]", "$0$0")}'";
     }
 
     private static string CSharp(string method, string url, List<KeyValuePair<string, string>> headers, string? body)

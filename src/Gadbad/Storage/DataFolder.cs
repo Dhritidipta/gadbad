@@ -56,11 +56,24 @@ public sealed class DataFolder(string path, ILogger<DataFolder> logger)
         }
     }
 
+    /// <summary>On Windows the user's profile is private already. Elsewhere others could read a new folder.</summary>
+    private static void CreatePrivately(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+        }
+        else
+        {
+            Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
     private void Save<T>(string file, T value)
     {
         try
         {
-            Directory.CreateDirectory(Path);
+            CreatePrivately(Path);
             // Write beside the file, then swap, so that a crash can't leave half a file.
             var temporary = file + ".tmp";
             File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(value, Json));
