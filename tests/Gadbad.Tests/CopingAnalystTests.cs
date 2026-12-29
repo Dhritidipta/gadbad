@@ -72,9 +72,30 @@ public class CopingAnalystTests
     [InlineData(500, true, Verdict.Good)]
     public void Judges_a_repeated_post_by_its_idempotency_key(int status, bool hasKey, Verdict expected)
     {
-        Exchange Post(double ms, int code) => At(ms, code) with { Method = "POST", HasIdempotencyKey = hasKey };
+        Exchange Post(double ms, int code) => At(ms, code) with { Method = "POST", IdempotencyKeyHash = hasKey ? "k" : "" };
 
         Assert.Equal(expected, Assert.Single(Analyse(Post(0, status), Post(500, 201))).Verdict);
+    }
+
+    [Theory]
+    [InlineData("", "", "x", Verdict.Bad, "Repeated a POST without an Idempotency-Key after its answer was lost. The API did the work twice.")]
+    [InlineData("a", "b", "x", Verdict.Bad, "Repeated a POST with a new Idempotency-Key each time after its answer was lost. The API did the work twice.")]
+    [InlineData("a", "a", "x", Verdict.Good, "Its Idempotency-Key worked: the API gave the repeat the same answer.")]
+    [InlineData("a", "a", "y", Verdict.Shaky, "The API gave two answers to one Idempotency-Key. Check that it did the work only once.")]
+    public void Judges_a_repeat_after_a_lost_answer(string firstKey, string secondKey, string secondAnswer, Verdict verdict, string text)
+    {
+        var lost = At(0, null) with { Method = "POST", Outcome = Outcome.AnswerLost, LostStatus = 201, IdempotencyKeyHash = firstKey, AnswerHash = "x" };
+        var repeat = At(500, 201) with { Method = "POST", IdempotencyKeyHash = secondKey, AnswerHash = secondAnswer };
+
+        Assert.Contains(new Finding(verdict, text), Assert.Single(Analyse(lost, repeat)).Findings);
+    }
+
+    [Fact]
+    public void Does_not_claim_double_work_when_the_api_refused_the_first_one()
+    {
+        var lost = At(0, null) with { Method = "POST", Outcome = Outcome.AnswerLost, LostStatus = 422 };
+
+        Assert.DoesNotContain(Assert.Single(Analyse(lost, At(500, 201) with { Method = "POST" })).Findings, f => f.Text.Contains("The API did", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -59,7 +59,7 @@ public static class CopingAnalyst
     }
 
     /// <summary>A preflight is the browser's own request, and a gap in the tape is Gadbad's own failure.</summary>
-    private static bool IsRelevant(Exchange exchange) =>
+    public static bool IsRelevant(Exchange exchange) =>
         !HttpMethods.IsOptions(exchange.Method) && exchange.Outcome != Outcome.NotOnTape;
 
     /// <summary>A lone 400 or 404 is an ordinary answer. It is only interesting when the client repeats it.</summary>
@@ -127,7 +127,7 @@ public static class CopingAnalyst
             yield break;
         }
 
-        yield return RepeatsAreRisky(attempt)
+        yield return CanRepeatWork(attempt) && attempt.IdempotencyKeyHash.Length == 0
             ? new Finding(Verdict.Good, $"Did not repeat a {attempt.Method} that has no Idempotency-Key. A repeat could have done the work twice.")
             : new Finding(Verdict.Shaky, "Never tried again. This kind of failure often passes, and a repeat was safe.");
     }
@@ -143,13 +143,9 @@ public static class CopingAnalyst
             yield return new Finding(Verdict.Shaky, $"Repeated a request that got a {hopeless.Status}. The same request will get the same answer.");
         }
 
-        if (RepeatsAreRisky(first))
+        if (CanRepeatWork(first) && JudgeRepeatedWork(attempts, failures) is { } repeated)
         {
-            // A 429 or 503 usually means that the work never began. Anything else leaves it unknown.
-            var probablyNotDone = failures.TrueForAll(e => e.Status is 429 or 503);
-            yield return probablyNotDone
-                ? new Finding(Verdict.Shaky, $"Repeated a {first.Method} without an Idempotency-Key. Probably harmless after a {failures[0].Status}, but not certain.")
-                : new Finding(Verdict.Bad, $"Repeated a {first.Method} without an Idempotency-Key. If the first one got through, the work was done twice.");
+            yield return repeated;
         }
 
         foreach (var finding in JudgeRetryAfter(failures, pauses).Concat(JudgePauses(attempts, pauses)))
@@ -157,6 +153,49 @@ public static class CopingAnalyst
             yield return finding;
         }
     }
+
+    /// <summary>
+    /// Asks whether the API could tell that the attempts were one and the same. It knows for certain when the API
+    /// carried out more than one of them, because the first answer was then lost on the way.
+    /// </summary>
+    private static Finding? JudgeRepeatedWork(List<Exchange> attempts, List<Exchange> failures)
+    {
+        var first = attempts[0];
+        var carriedOut = attempts.FindAll(e => e.WasCarriedOut);
+        var keys = attempts.Select(e => e.IdempotencyKeyHash).Distinct().ToList();
+
+        if (keys is [{ Length: > 0 }])
+        {
+            return carriedOut.Count > 1 ? JudgeAnswersToOneKey(carriedOut) : null;
+        }
+
+        var how = keys.Contains("") ? "without an Idempotency-Key" : "with a new Idempotency-Key each time";
+        if (carriedOut.Count > 1)
+        {
+            return new Finding(
+                Verdict.Bad, $"Repeated a {first.Method} {how} after its answer was lost. The API did the work {Times(carriedOut.Count)}.");
+        }
+
+        // A 429 or 503 usually means that the work never began. Anything else leaves it unknown.
+        return failures.TrueForAll(e => e.Status is 429 or 503)
+            ? new Finding(Verdict.Shaky, $"Repeated a {first.Method} {how}. Probably harmless after a {failures[0].Status}, but not certain.")
+            : new Finding(Verdict.Bad, $"Repeated a {first.Method} {how}. If the first one got through, the work was done twice.");
+    }
+
+    /// <summary>An API that honours the key answers a repeat with what it answered before. Null when the answers can't be compared.</summary>
+    private static Finding? JudgeAnswersToOneKey(List<Exchange> carriedOut)
+    {
+        if (carriedOut.Exists(e => e.AnswerHash.Length == 0))
+        {
+            return null;
+        }
+
+        return carriedOut.DistinctBy(e => e.AnswerHash).Count() == 1
+            ? new Finding(Verdict.Good, "Its Idempotency-Key worked: the API gave the repeat the same answer.")
+            : new Finding(Verdict.Shaky, "The API gave two answers to one Idempotency-Key. Check that it did the work only once.");
+    }
+
+    private static string Times(int count) => count == 2 ? "twice" : $"{count} times";
 
     private static IEnumerable<Finding> JudgeRetryAfter(List<Exchange> failures, List<double> pauses)
     {
@@ -206,8 +245,8 @@ public static class CopingAnalyst
         }
     }
 
-    private static bool RepeatsAreRisky(Exchange exchange) =>
-        (HttpMethods.IsPost(exchange.Method) || HttpMethods.IsPatch(exchange.Method)) && !exchange.HasIdempotencyKey;
+    /// <summary>The other methods promise that a repeat changes nothing more.</summary>
+    private static bool CanRepeatWork(Exchange exchange) => HttpMethods.IsPost(exchange.Method) || HttpMethods.IsPatch(exchange.Method);
 
     private static bool IsSlowOnPurpose(Exchange exchange) =>
         exchange.Faults.Count > 0 && exchange.FinishedMs >= SlowMs && exchange.Status != StatusCodes.Status101SwitchingProtocols;

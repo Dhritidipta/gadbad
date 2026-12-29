@@ -28,3 +28,5 @@ public sealed record TargetChange(string Url);
 public sealed record ModeChange(ProxyMode Mode);
 
 public sealed record FaultSwitch(bool On);
+
+public sealed record NewScene(string Name);

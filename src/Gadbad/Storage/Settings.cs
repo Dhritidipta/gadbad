@@ -25,4 +25,7 @@ public sealed record Settings
     public bool FaultsOn { get; init; } = true;
 
     public IReadOnlyList<FaultRule> Rules { get; init; } = [];
+
+    /// <summary>Scenes that the user made from their own rules.</summary>
+    public IReadOnlyList<Scene> Scenes { get; init; } = [];
 }

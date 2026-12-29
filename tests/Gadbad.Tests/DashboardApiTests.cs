@@ -118,6 +118,29 @@ public class DashboardApiTests
     }
 
     [Fact]
+    public async Task Keeps_plays_and_deletes_a_scene_of_your_own()
+    {
+        await using var host = await GadbadHost.StartAsync(new FaultRule { Name = "Slow till" }, new FaultRule { Name = "Lost bill" });
+
+        using var nameless = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("  "));
+        Assert.Equal(HttpStatusCode.BadRequest, nameless.StatusCode);
+        using var first = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("Rush"));
+        using var second = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("rush "));
+        var kept = await second.Content.ReadFromJsonAsync<Scene>(GadbadHost.Json);
+        await host.Dashboard.PutAsJsonAsync("/api/rules", Array.Empty<FaultRule>(), GadbadHost.Json);
+        await host.RestartAsync();
+
+        using var played = await host.Dashboard.PostAsync($"/api/scenes/{kept!.Id}", null);
+        var state = await host.Dashboard.GetFromJsonAsync<StateView>("/api/state", GadbadHost.Json);
+        Assert.Equal(["Slow till", "Lost bill"], state!.Rules.Select(r => r.Rule.Name));
+        Assert.Equal(["rush"], state.Scenes.Where(s => s.IsOwn).Select(s => s.Name));
+
+        using var deleted = await host.Dashboard.DeleteAsync($"/api/scenes/{kept.Id}");
+        state = await host.Dashboard.GetFromJsonAsync<StateView>("/api/state", GadbadHost.Json);
+        Assert.DoesNotContain(state!.Scenes, s => s.IsOwn);
+    }
+
+    [Fact]
     public async Task Reports_how_a_client_coped()
     {
         await using var host = await GadbadHost.StartAsync(

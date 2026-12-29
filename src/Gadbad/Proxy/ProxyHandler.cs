@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Gadbad.Faults;
 using Gadbad.Storage;
@@ -21,6 +22,9 @@ public sealed class ProxyHandler(
     /// half of a cut off answer arrive.
     /// </summary>
     private static readonly TimeSpan TimeToReadHalf = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long the API may take to finish an answer that is going to be lost. Some answers never end.</summary>
+    private static readonly TimeSpan TimeToFinishLostAnswer = TimeSpan.FromSeconds(2);
 
     public async Task HandleAsync(HttpContext context)
     {
@@ -79,7 +83,7 @@ public sealed class ProxyHandler(
                 Query = request.QueryString.Value ?? "",
                 Client = ClientName(request.Headers.UserAgent.ToString()),
                 BodyHash = visit.Body.Hash,
-                HasIdempotencyKey = request.Headers.ContainsKey("Idempotency-Key") || request.Headers.ContainsKey("X-Idempotency-Key"),
+                IdempotencyKeyHash = HashOfIdempotencyKey(request.Headers),
                 Faults = visit.Plan.Applied,
             },
             visit.Detail);
@@ -121,10 +125,18 @@ public sealed class ProxyHandler(
         }
 
         using var answer = visit.Settings.Mode == ProxyMode.Replay ? await FindOnTapeAsync(visit) : await AskApiAsync(visit);
-        if (answer is not null)
+        if (answer is null)
         {
-            await DeliverAsync(visit, answer);
+            return;
         }
+
+        if (plan.LoseAnswer)
+        {
+            await LoseAsync(visit, answer);
+            return;
+        }
+
+        await DeliverAsync(visit, answer);
     }
 
     private static async Task RefuseAsync(Visit visit, FaultSettings fault)
@@ -231,6 +243,47 @@ public sealed class ProxyHandler(
         return WriteProblemAsync(visit, StatusCodes.Status502BadGateway, $"Gadbad could not reach {visit.Settings.Target}: {error.Message}");
     }
 
+    /// <summary>The API has done its work by now. The client only sees the connection close.</summary>
+    private async Task LoseAsync(Visit visit, Answer answer)
+    {
+        var context = visit.Context;
+        var recording = visit.Settings.Mode == ProxyMode.Record;
+        var capture = CaptureFor(visit);
+        var complete = false;
+
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted))
+        {
+            limit.CancelAfter(TimeToFinishLostAnswer);
+            try
+            {
+                complete = await BodyWriter.CopyAsync(
+                    answer.Body, Stream.Null, answer.Length, bytesPerSecond: null, cutOff: false, capture, limit.Token);
+            }
+            catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+            {
+                // An answer without an end. What the API began to say is enough.
+            }
+        }
+
+        if (recording && complete && !capture.Truncated)
+        {
+            Record(visit, answer, capture.ToArray()); // The tape keeps the truth.
+        }
+
+        visit.Exchange = visit.Exchange with
+        {
+            Outcome = Outcome.AnswerLost,
+            LostStatus = answer.Status,
+            AnswerHash = complete ? HashOf(capture) : "",
+        };
+        visit.Detail = visit.Detail with
+        {
+            ResponseHeaders = answer.Headers,
+            ResponseBody = capture.ToPreview(answer.ContentType, answer.IsCompressed),
+        };
+        context.Abort();
+    }
+
     private async Task DeliverAsync(Visit visit, Answer answer)
     {
         var context = visit.Context;
@@ -238,7 +291,7 @@ public sealed class ProxyHandler(
         var plan = visit.Plan;
         var headers = HeaderRules.ForClient(answer.Headers, visit.Settings.Target, visit.Origin);
         var recording = visit.Settings.Mode == ProxyMode.Record;
-        var capture = new BodyCapture(recording ? TapeRecorder.MaxBodyBytes : BodyCapture.PreviewBytes);
+        var capture = CaptureFor(visit);
         var body = answer.Body;
         var length = answer.Length;
 
@@ -300,10 +353,26 @@ public sealed class ProxyHandler(
             await Task.Delay(TimeToReadHalf, context.RequestAborted);
             context.Abort();
         }
-        else if (recording && !capture.Truncated)
+        else
         {
-            Record(visit, answer, capture.ToArray());
+            var isUntouched = ReferenceEquals(body, answer.Body);
+            visit.Exchange = visit.Exchange with { AnswerHash = isUntouched ? HashOf(capture) : "" };
+            if (recording && !capture.Truncated)
+            {
+                Record(visit, answer, capture.ToArray());
+            }
         }
+    }
+
+    private static BodyCapture CaptureFor(Visit visit) =>
+        new(visit.Settings.Mode == ProxyMode.Record ? TapeRecorder.MaxBodyBytes : BodyCapture.PreviewBytes);
+
+    private static string HashOf(BodyCapture capture) => capture.Truncated ? "" : RequestBody.HashOf(capture.ToArray());
+
+    private static string HashOfIdempotencyKey(IHeaderDictionary headers)
+    {
+        var key = headers["Idempotency-Key"].ToString() is { Length: > 0 } standard ? standard : headers["X-Idempotency-Key"].ToString();
+        return RequestBody.HashOf(Encoding.UTF8.GetBytes(key));
     }
 
     private void Record(Visit visit, Answer answer, byte[] body) => tape.Record(new TapeEntry(

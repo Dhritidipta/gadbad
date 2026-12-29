@@ -163,6 +163,7 @@ public sealed class GadbadHost : IAsyncDisposable
             return "hello";
         });
         api.MapDelete("/dish", () => Results.NoContent());
+        api.MapPost("/count", () => Results.Created("/count", Interlocked.Increment(ref count)));
         api.MapPost("/echo", async (HttpContext context) =>
         {
             context.Response.ContentType = context.Request.ContentType;

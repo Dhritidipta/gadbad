@@ -15,6 +15,8 @@ public sealed record FaultPlan
 
     public bool Drop { get; init; }
 
+    public bool LoseAnswer { get; init; }
+
     public bool CutOff { get; init; }
 
     public int? BytesPerSecond { get; init; }

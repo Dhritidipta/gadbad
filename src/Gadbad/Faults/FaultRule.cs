@@ -17,6 +17,9 @@ public enum FaultKind
     /// <summary>Send the real answer a few bytes at a time.</summary>
     Drip,
 
+    /// <summary>Let the real API do its work, then close the connection without passing on what it answered.</summary>
+    LoseAnswer,
+
     /// <summary>Damage the JSON in the real answer while keeping it valid JSON.</summary>
     Mangle,
 }

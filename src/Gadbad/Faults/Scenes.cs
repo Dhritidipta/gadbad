@@ -1,7 +1,11 @@
 namespace Gadbad.Faults;
 
 /// <summary>A named set of rules that can be added in one click.</summary>
-public sealed record Scene(string Id, string Name, string Description, IReadOnlyList<FaultRule> Rules);
+public sealed record Scene(string Id, string Name, string Description, IReadOnlyList<FaultRule> Rules)
+{
+    /// <summary>True for a scene that the user made, which can be deleted.</summary>
+    public bool IsOwn { get; init; }
+}
 
 public static class Scenes
 {
@@ -20,6 +24,11 @@ public static class Scenes
         [
             Rule("Too many requests", new() { Kind = FaultKind.Status, StatusCode = 429, RetryAfterSeconds = 3 }, chance: 40),
         ]),
+        new("lost-receipt", "Lost receipt", "The API does the work, but half of its answers to writes get lost.",
+        [
+            Rule("Order placed, receipt lost", new() { Kind = FaultKind.LoseAnswer }, method: "POST", chance: 50),
+            Rule("Change saved, answer lost", new() { Kind = FaultKind.LoseAnswer }, method: "PATCH", chance: 50),
+        ]),
         new("sleepy-database", "Sleepy database", "Reads crawl, and some writes fail after a long wait.",
         [
             Rule("Slow query", new() { Kind = FaultKind.Delay, DelayMs = 4000, JitterMs = 1500 }, method: "GET", chance: 50),
@@ -36,7 +45,8 @@ public static class Scenes
     public static readonly IReadOnlyList<FaultRule> Starter =
     [
         Rule("Kitchen is slow", new() { Kind = FaultKind.Delay, DelayMs = 1200, JitterMs = 600 }, method: "GET", path: "/menu/**", chance: 40),
-        Rule("Payments are down", new() { Kind = FaultKind.Status, StatusCode = 503, RetryAfterSeconds = 2 }, method: "POST", path: "/orders", chance: 45),
+        Rule("Payments are down", new() { Kind = FaultKind.Status, StatusCode = 503, RetryAfterSeconds = 2 }, method: "POST", path: "/orders", chance: 35),
+        Rule("Receipt got lost", new() { Kind = FaultKind.LoseAnswer }, method: "POST", path: "/orders", chance: 35),
         Rule("Rider lost signal", new() { Kind = FaultKind.Drop }, method: "GET", path: "/orders/*/track", chance: 35),
     ];
 

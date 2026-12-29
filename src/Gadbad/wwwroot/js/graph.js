@@ -146,7 +146,7 @@ export class Graph {
       if (answeredMs !== null) go(last()[0] + LEG, lane);
     }
 
-    if (outcome === 'dropped') {
+    if (outcome === 'dropped' || outcome === 'answerLost') {
       cross = last();
     } else if (outcome === 'cutOff') {
       go(Math.max(at(finishedMs), last()[0] + LEG / 2), (lane + place.app) / 2);

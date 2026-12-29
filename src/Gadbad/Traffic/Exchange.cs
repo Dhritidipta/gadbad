@@ -16,6 +16,9 @@ public enum Outcome
     /// <summary>Gadbad closed the connection without an answer.</summary>
     Dropped,
 
+    /// <summary>The real API answered, and Gadbad closed the connection without passing the answer on.</summary>
+    AnswerLost,
+
     /// <summary>Gadbad closed the connection halfway through the answer.</summary>
     CutOff,
 
@@ -56,7 +59,8 @@ public sealed record Exchange
     /// <summary>Identifies the request body, so a retry can be told apart from a different request.</summary>
     public string BodyHash { get; init; } = "";
 
-    public bool HasIdempotencyKey { get; init; }
+    /// <summary>A short hash of the Idempotency-Key, so repeats can be compared. Empty when there was none.</summary>
+    public string IdempotencyKeyHash { get; init; } = "";
 
     public IReadOnlyList<AppliedFault> Faults { get; init; } = [];
 
@@ -72,16 +76,26 @@ public sealed record Exchange
 
     public int? Status { get; init; }
 
+    /// <summary>What the real API answered, when the client never got to see it.</summary>
+    public int? LostStatus { get; init; }
+
+    /// <summary>Identifies the real API's answer, so two answers can be compared. Empty when it is not known in full.</summary>
+    public string AnswerHash { get; init; } = "";
+
     public int? RetryAfterSeconds { get; init; }
 
     public long ResponseBytes { get; init; }
 
     /// <summary>True when a client would see this as a failure that may pass, so a retry could help.</summary>
     public bool IsTransientFailure =>
-        Outcome is Outcome.Dropped or Outcome.CutOff or Outcome.ApiDown or Outcome.ClientGone
+        Outcome is Outcome.Dropped or Outcome.AnswerLost or Outcome.CutOff or Outcome.ApiDown or Outcome.ClientGone
         || Status is 408 or 429 or >= 500;
 
     public bool IsFailure => IsTransientFailure || Status >= 400;
+
+    /// <summary>True when the real API said that it carried out the request, whether or not the client heard of it.</summary>
+    public bool WasCarriedOut =>
+        (Outcome is Outcome.AnswerLost ? LostStatus : Outcome is Outcome.Passed or Outcome.CutOff ? Status : null) is >= 200 and < 300;
 }
 
 /// <summary>The parts of an exchange that are only needed when someone opens it.</summary>

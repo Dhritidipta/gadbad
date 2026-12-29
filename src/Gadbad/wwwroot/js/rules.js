@@ -27,9 +27,18 @@ export function renderRules(newState) {
   showList(byId('scenes'), state.scenes, {
     key: (scene) => scene.id,
     signature: (scene) => scene.name,
-    create: (scene) => h('li', {},
-      h('button', { type: 'button', onclick: () => playScene(scene) }, h('strong', {}, scene.name), h('span', {}, scene.description))),
+    create: sceneRow,
   });
+  byId('keep-scene').hidden = state.rules.length === 0;
+}
+
+function sceneRow(scene) {
+  return h('li', {},
+    h('button', { type: 'button', className: 'scene', onclick: () => playScene(scene) },
+      h('strong', {}, scene.name), h('span', {}, scene.description)),
+    scene.isOwn && h('button', {
+      type: 'button', className: 'link', onclick: () => deleteScene(scene), 'aria-label': `Delete the scene "${scene.name}"`,
+    }, 'Delete'));
 }
 
 /** Hits change with every request, so they are updated in place. */
@@ -78,6 +87,47 @@ async function playScene(scene) {
   const undo = state.rules.length ? rememberRules() : undefined;
   await send('POST', `/scenes/${scene.id}`);
   toast(`Scene set: ${scene.name}.`, undo);
+}
+
+async function deleteScene(scene) {
+  await send('DELETE', `/scenes/${scene.id}`);
+  toast(`Deleted the scene "${scene.name}".`);
+}
+
+/** Asks for a name, and keeps the current faults under it. */
+export function keepScene() {
+  const dialog = byId('rule-dialog');
+  const problem = h('p', { className: 'error', role: 'alert' });
+  const name = h('input', { type: 'text', id: 'scene-name', required: true, maxLength: 60, placeholder: 'Friday evening rush' });
+  const form = h('form', { method: 'dialog' },
+    h('h2', { id: 'rule-dialog-title' }, 'Keep these faults as a scene'),
+    h('div', { className: 'field' }, h('label', { htmlFor: 'scene-name' }, 'Name'), name,
+      h('span', { className: 'note' }, 'A scene of yours with the same name is replaced.')),
+    problem,
+    dialogFoot(dialog, 'Keep scene'));
+  submitTo(form, dialog, problem, async () => {
+    const scene = await send('POST', '/scenes', { name: name.value });
+    toast(`Kept as "${scene.name}".`);
+  });
+  dialog.replaceChildren(form);
+  dialog.showModal();
+}
+
+const dialogFoot = (dialog, action) => h('div', { className: 'dialog-foot' },
+  h('button', { type: 'button', className: 'button quiet end', onclick: () => dialog.close() }, 'Cancel'),
+  h('button', { type: 'submit', className: 'button primary' }, action));
+
+/** Closes the dialog once `save` has worked, and says why if it has not. */
+function submitTo(form, dialog, problem, save) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await save();
+      dialog.close();
+    } catch (error) {
+      problem.textContent = error.message;
+    }
+  });
 }
 
 /** Opens the form with an existing rule, or with the start of a new one. */
@@ -137,19 +187,11 @@ export function editRule(start = {}) {
       h('label', { htmlFor: 'rule-name' }, 'Name'),
       h('input', { type: 'text', id: 'rule-name', name: 'name', value: rule.name, maxLength: 80, placeholder: 'Payments are down' })),
     problem,
-    h('div', { className: 'dialog-foot' },
-      h('button', { type: 'button', className: 'button quiet end', onclick: () => dialog.close() }, 'Cancel'),
-      h('button', { type: 'submit', className: 'button primary' }, rule.id ? 'Save' : 'Add fault')));
+    dialogFoot(dialog, rule.id ? 'Save' : 'Add fault'));
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    try {
-      const changed = readForm(form, rule);
-      await (rule.id ? send('PUT', `/rules/${rule.id}`, changed) : send('POST', '/rules', changed));
-      dialog.close();
-    } catch (error) {
-      problem.textContent = error.message;
-    }
+  submitTo(form, dialog, problem, () => {
+    const changed = readForm(form, rule);
+    return rule.id ? send('PUT', `/rules/${rule.id}`, changed) : send('POST', '/rules', changed);
   });
 
   showSettings(rule.fault.kind);

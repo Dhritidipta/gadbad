@@ -108,6 +108,31 @@ public class ProxyTests
         Assert.Equal(Outcome.Dropped, (await host.LatestAsync()).Outcome);
     }
 
+    [Fact]
+    public async Task Loses_an_answer_after_the_api_did_the_work()
+    {
+        await using var host = await GadbadHost.StartAsync(Rule(new() { Kind = FaultKind.LoseAnswer }) with { MaxHits = 1 });
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => host.Client.PostAsync("/count", null));
+        var lost = await host.LatestAsync();
+        Assert.Equal((Outcome.AnswerLost, null, 201), (lost.Outcome, lost.Status, lost.LostStatus));
+        Assert.True(lost.IsTransientFailure);
+
+        using var second = await host.Client.PostAsync("/count", null);
+        Assert.Equal("2", await second.Content.ReadAsStringAsync()); // So the first one was counted.
+        Assert.NotEqual(lost.AnswerHash, (await host.LatestAsync()).AnswerHash);
+    }
+
+    [Fact]
+    public async Task Loses_an_answer_that_never_ends()
+    {
+        await using var host = await GadbadHost.StartAsync(Rule(new() { Kind = FaultKind.LoseAnswer }));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => host.Client.GetAsync("/ticks"));
+
+        Assert.Equal((Outcome.AnswerLost, ""), ((await host.LatestAsync()).Outcome, (await host.LatestAsync()).AnswerHash));
+    }
+
     [Theory]
     [InlineData("/dish")]
     [InlineData("/ticks")]

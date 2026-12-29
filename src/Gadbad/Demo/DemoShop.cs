@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Mvc;
+
 namespace Gadbad.Demo;
 
 /// <summary>A tiny food stall API, so there is something to break before a real API is connected.</summary>
@@ -6,6 +9,8 @@ public static class DemoShop
     private sealed record Dish(int Id, string Name, int PriceInRupees, bool Available, string[] Tags);
 
     public sealed record OrderRequest(int DishId, int Quantity);
+
+    private sealed record Order(int Id, string Dish, int Quantity, int TotalInRupees);
 
     private static readonly Dish[] Menu =
     [
@@ -18,6 +23,8 @@ public static class DemoShop
 
     public static void Map(IEndpointRouteBuilder routes)
     {
+        var placed = new ConcurrentDictionary<string, Order>();
+
         routes.MapGet("/", () => new { name = "Demo food stall", tryThese = new[] { "/menu", "/menu/1", "/orders/7/track" } });
 
         routes.MapGet("/menu", async () =>
@@ -32,7 +39,7 @@ public static class DemoShop
             return Menu.FirstOrDefault(d => d.Id == id) is { } dish ? Results.Ok(dish) : Results.NotFound();
         });
 
-        routes.MapPost("/orders", async (OrderRequest order) =>
+        routes.MapPost("/orders", async (OrderRequest order, [FromHeader(Name = "Idempotency-Key")] string? key) =>
         {
             await Task.Delay(Random.Shared.Next(120, 320));
             if (order.Quantity < 1 || Menu.FirstOrDefault(d => d.Id == order.DishId) is not { } dish)
@@ -40,8 +47,13 @@ public static class DemoShop
                 return Results.BadRequest(new { error = "Order at least one of a dish on the menu." });
             }
 
-            var id = Random.Shared.Next(100, 999);
-            return Results.Created($"/orders/{id}/track", new { id, dish = dish.Name, order.Quantity, totalInRupees = dish.PriceInRupees * order.Quantity });
+            var receipt = new Order(Random.Shared.Next(100, 999), dish.Name, order.Quantity, dish.PriceInRupees * order.Quantity);
+            if (key is not null)
+            {
+                receipt = placed.GetOrAdd(key, receipt); // The same key is the same order, however often it arrives.
+            }
+
+            return Results.Created($"/orders/{receipt.Id}/track", receipt);
         });
 
         routes.MapGet("/orders/{id:int}/track", async (int id) =>
