@@ -17,7 +17,12 @@ public static class GadbadApp
     public static WebApplication Build(Options options)
     {
         var addresses = options.Addresses;
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = Environments.Development,
+            // The dashboard's files are beside the program, wherever it is started from.
+            ContentRootPath = AppContext.BaseDirectory,
+        });
 
         // Refusing other host names stops a website from reaching this server through a DNS trick.
         builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
