@@ -23,6 +23,8 @@ public sealed class GadbadHost : IAsyncDisposable
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    private static int _lastPort = Random.Shared.Next(20_000, 30_000);
+
     private readonly string _folder = Directory.CreateTempSubdirectory("gadbad-tests-").FullName;
     private readonly WebApplication _api;
     private WebApplication _gadbad;
@@ -181,10 +183,34 @@ public sealed class GadbadHost : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Hands out each port once. A port that the system picks can be taken again, by another test or by an outgoing
+    /// connection, before the server opens it. These are below the ranges that systems pick from.
+    /// </summary>
     private static int FreePort()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
+        while (true)
+        {
+            var port = Interlocked.Increment(ref _lastPort);
+            if (IsFree(IPAddress.Loopback, port) && IsFree(IPAddress.IPv6Loopback, port))
+            {
+                return port;
+            }
+        }
+    }
+
+    private static bool IsFree(IPAddress address, int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(address, port);
+            listener.Start();
+            return true;
+        }
+        catch (SocketException error)
+        {
+            // Without IPv6 there is nothing to be in the way.
+            return error.SocketErrorCode is SocketError.AddressFamilyNotSupported or SocketError.AddressNotAvailable;
+        }
     }
 }
