@@ -10,6 +10,13 @@ export async function get(path) {
   return read(await fetch(`/api${path}`));
 }
 
+/** For answers that are not JSON. */
+export async function getText(path) {
+  const response = await fetch(`/api${path}`);
+  if (!response.ok) throw new Rejected(`Gadbad answered ${response.status}.`);
+  return response.text();
+}
+
 export async function send(method, path, body) {
   const headers = { 'X-Gadbad-Client': 'dashboard' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';

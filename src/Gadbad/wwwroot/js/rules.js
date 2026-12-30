@@ -30,6 +30,7 @@ export function renderRules(newState) {
     create: sceneRow,
   });
   byId('keep-scene').hidden = state.rules.length === 0;
+  byId('save-rules').hidden = state.rules.length === 0;
 }
 
 function sceneRow(scene) {
@@ -213,4 +214,12 @@ function readForm(form, rule) {
     ...rule, fault, method: data.method, path: data.path, chance: whole('chance'), maxHits: whole('maxHits'),
     name: data.name.trim() || `${KINDS[kind].label} on ${data.path}`.slice(0, 80),
   };
+}
+
+/** A file to keep beside the code, for `run --rules` on a build server. The ids belong to this Gadbad only. */
+export function saveRules(rules) {
+  const kept = rules.map(({ rule: { id, ...rest } }) => rest);
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(kept, null, 2)}\n`], { type: 'application/json' }));
+  h('a', { href: url, download: 'faults.json' }).click();
+  URL.revokeObjectURL(url);
 }

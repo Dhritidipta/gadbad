@@ -129,7 +129,7 @@ button.address:hover, input.address:hover { border-color: var(--ink); }
 .scenes li { display: flex; align-items: center; }
 .scenes .scene { flex: 1; min-width: 0; padding: .5rem .625rem; margin: 0 -.625rem; border: 0; border-radius: 4px; background: none; text-align: left; overflow-wrap: anywhere; }
 .scenes .link { margin-left: .75rem; }
-#keep-scene { margin-left: -.25rem; }
+#keep-scene, #save-rules { margin-left: -.25rem; }
 .scenes .scene:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .scenes strong { display: block; font-weight: 600; }
 .scenes span { font-size: .875rem; color: var(--ink-soft); }

@@ -72,4 +72,12 @@ public sealed record FaultRule
     public int? MaxHits { get; init; }
 
     public FaultSettings Fault { get; init; } = new();
+
+    /// <summary>The same rule without stray spaces, and with a name.</summary>
+    public FaultRule Tidied() => this with
+    {
+        Name = Name.Trim() is { Length: > 0 } name ? name : "Unnamed fault",
+        Method = Method.Trim().ToUpperInvariant(),
+        Path = Path.Trim(),
+    };
 }

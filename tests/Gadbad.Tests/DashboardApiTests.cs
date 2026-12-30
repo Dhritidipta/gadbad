@@ -43,6 +43,21 @@ public class DashboardApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Writes_the_report_as_Markdown()
+    {
+        await using var host = await GadbadHost.StartAsync(
+            new FaultRule { Id = "a", Name = "Busy *now*", Path = "/items", MaxHits = 1, Fault = new() { Kind = FaultKind.Status } });
+        await host.Client.GetAsync("/items");
+        await host.Client.GetAsync("/items");
+        await host.LatestAsync();
+
+        var report = await host.Dashboard.GetStringAsync("/api/report");
+
+        Assert.Contains(@"- Busy \*now\*: 100% of any method `/items`, struck 1 time", report, StringComparison.Ordinal);
+        Assert.Contains("`GET /items` (unnamed client, 2 attempts in", report, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("localhost:5000")]
     [InlineData("ftp://localhost")]

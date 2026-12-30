@@ -77,7 +77,7 @@ public static class GadbadApp
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Random.Shared);
         services.AddSingleton<EventStream>();
-        services.AddSingleton<TrafficLog>();
+        services.AddSingleton(provider => new TrafficLog(provider.GetRequiredService<EventStream>(), options.MaxTraffic));
         services.AddSingleton<FaultPlanner>();
         services.AddSingleton<JsonMangler>();
         services.AddSingleton<ApiClient>();

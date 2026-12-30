@@ -1,11 +1,10 @@
-import { get, send } from './api.js';
+import { get, getText, send } from './api.js';
 import { renderCoping } from './coping.js';
 import { renderCoverage } from './coverage.js';
 import { openDetail } from './detail.js';
 import { byId, copy, toast } from './dom.js';
 import { Graph } from './graph.js';
-import { writeReport } from './report.js';
-import { editRule, keepScene, renderRules } from './rules.js';
+import { editRule, keepScene, renderRules, saveRules } from './rules.js';
 import { TrafficTable } from './traffic.js';
 
 const KEEP = 1000; // As many as the server keeps.
@@ -173,9 +172,10 @@ function setUpControls() {
   byId('target-demo').addEventListener('click', () => connect(state.demoUrl));
   byId('mode').addEventListener('change', (event) => send('PUT', '/mode', { mode: event.target.value }));
   byId('faults-on').addEventListener('change', (event) => send('PUT', '/faults', { on: event.target.checked }));
-  byId('copy-report').addEventListener('click', async () => copy(writeReport(await get('/coping'), state.rules), 'the report'));
+  byId('copy-report').addEventListener('click', async () => copy(await getText('/report'), 'the report'));
   byId('add-rule').addEventListener('click', () => editRule());
   byId('keep-scene').addEventListener('click', keepScene);
+  byId('save-rules').addEventListener('click', () => saveRules(state.rules));
   byId('sample').addEventListener('click', () => send(state.sampleRunning ? 'DELETE' : 'POST', '/sample'));
   byId('clear').addEventListener('click', () => send('DELETE', '/traffic'));
   byId('pause').addEventListener('click', (event) => {

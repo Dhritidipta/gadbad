@@ -1,9 +1,9 @@
 namespace Gadbad.Traffic;
 
 /// <summary>Keeps the most recent exchanges in memory. Nothing here is written to disk.</summary>
-public sealed class TrafficLog(EventStream events)
+public sealed class TrafficLog(EventStream events, int capacity = TrafficLog.DefaultCapacity)
 {
-    public const int Capacity = 1000;
+    public const int DefaultCapacity = 1000;
 
     private readonly Lock _lock = new();
     private readonly LinkedList<long> _order = [];
@@ -18,7 +18,7 @@ public sealed class TrafficLog(EventStream events)
             _byId[exchange.Id] = (exchange, detail);
             _order.AddLast(exchange.Id);
 
-            if (_order.Count > Capacity)
+            if (_order.Count > capacity)
             {
                 _byId.Remove(_order.First!.Value);
                 _order.RemoveFirst();

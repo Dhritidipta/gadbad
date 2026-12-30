@@ -57,7 +57,21 @@ Each fault has a method, a path pattern, a chance, and an optional number of hit
 
 **Requests** shows headers and bodies. From there you can send a request again, add a fault for it, or copy it as C#, PowerShell or curl.
 
-## Use it from tests
+## Run your tests against it
+
+One command puts your test suite behind the proxy, plays a scene, and judges how the app coped:
+
+```
+dotnet Gadbad.dll run --target https://localhost:7241 --scene deploy --env API_URL -- dotnet test
+```
+
+Your app finds the proxy's address in the variable you name with `--env`, and in `GADBAD_URL`. Name several scenes, or `--scene all`, and the command runs once for each.
+
+It ends with the exit code of your command if that failed, with 1 if the app coped badly or never used the proxy, and with 0 otherwise. `--fail-on shaky` is stricter, and `--fail-on never` only reports. `--report file.md` saves the report. On GitHub Actions it also appears on the page of the build.
+
+For faults of your own, press **Save them as a file** in the dashboard, keep the file beside your code, and use `--rules faults.json` instead of a scene. A build should give the same result each time, so give those faults a chance of 100% and a number of hits. The dashboard and your own settings are left alone, so this can run beside them.
+
+## Steer it from a test
 
 The dashboard has a small JSON API. This sets the only fault to "the next 2 orders fail":
 
@@ -78,7 +92,7 @@ var incidents = await gadbad.GetFromJsonAsync<JsonArray>("/api/coping");
 Assert.DoesNotContain(incidents!, incident => (string?)incident!["verdict"] == "bad");
 ```
 
-`GET /api/coverage` returns the map of what was tried.
+`GET /api/coverage` returns the map of what was tried, and `GET /api/report` the report as Markdown.
 
 ## Options
 
@@ -109,7 +123,8 @@ One ASP.NET Core program on three ports, plus a page in plain JavaScript. There 
 | --- | --- |
 | `Faults` | Rules, matching, and the JSON mangler |
 | `Proxy` | Forwarding, and carrying out the faults |
-| `Coping` | Grouping attempts, judging them, and mapping what was tried |
+| `Coping` | Grouping attempts, judging them, mapping what was tried, and the report |
+| `Run` | The `run` command, for test suites and builds |
 | `Traffic`, `Tape`, `Storage` | What is remembered, in memory and on disk |
 | `Api`, `Demo`, `wwwroot` | The dashboard, and the sample API and apps |
 

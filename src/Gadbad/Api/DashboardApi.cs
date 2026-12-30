@@ -48,6 +48,16 @@ public static class DashboardApi
 
         api.MapGet("/coping", (TrafficLog traffic, TimeProvider clock) => CopingAnalyst.FindIncidents(traffic.All(), clock.GetUtcNow()));
 
+        api.MapGet("/report", (TrafficLog traffic, SettingsStore settings, FaultPlanner planner, TimeProvider clock) =>
+        {
+            var hits = planner.Hits();
+            return TypedResults.Text(
+                CopingReport.Write(
+                    CopingAnalyst.FindIncidents(traffic.All(), clock.GetUtcNow()),
+                    settings.Current.Rules.Select(rule => new RuleUse(rule, hits.GetValueOrDefault(rule.Id)))),
+                "text/markdown");
+        });
+
         api.MapGet("/coverage", (TrafficLog traffic, TimeProvider clock) => CoverageMap.Draw(traffic.All(), clock.GetUtcNow()));
 
         api.MapDelete("/tape", (TapeRecorder tape, EventStream events) =>
@@ -99,7 +109,7 @@ public static class DashboardApi
     /// <summary>Sets every rule at once. The dashboard uses it to undo, and test suites can use it to set up a case.</summary>
     private static Results<Ok<IReadOnlyList<FaultRule>>, ValidationProblem> ReplaceAllRules(List<FaultRule> rules, SettingsStore settings)
     {
-        var tidy = rules.Select(r => Tidy(r) with { Id = r.Id.Length > 0 ? r.Id : NewId() }).ToList();
+        var tidy = rules.Select(r => r.Tidied() with { Id = r.Id.Length > 0 ? r.Id : NewId() }).ToList();
         if (tidy.Select(FaultRuleValidator.Validate).FirstOrDefault(e => e.Count > 0) is { } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -115,7 +125,7 @@ public static class DashboardApi
 
     private static Results<Ok<FaultRule>, ValidationProblem> AddRule(FaultRule rule, SettingsStore settings)
     {
-        rule = Tidy(rule) with { Id = NewId() };
+        rule = rule.Tidied() with { Id = NewId() };
         if (FaultRuleValidator.Validate(rule) is { Count: > 0 } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -127,7 +137,7 @@ public static class DashboardApi
 
     private static Results<Ok<FaultRule>, NotFound, ValidationProblem> ReplaceRule(string id, FaultRule rule, SettingsStore settings)
     {
-        rule = Tidy(rule) with { Id = id };
+        rule = rule.Tidied() with { Id = id };
         if (FaultRuleValidator.Validate(rule) is { Count: > 0 } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -226,13 +236,6 @@ public static class DashboardApi
         detail.RequestBody.Length == 0 || detail.RequestBody is { Text: not null, Truncated: false };
 
     public static IReadOnlyList<FaultRule> WithIds(IEnumerable<FaultRule> rules) => [.. rules.Select(r => r with { Id = NewId() })];
-
-    private static FaultRule Tidy(FaultRule rule) => rule with
-    {
-        Name = rule.Name.Trim() is { Length: > 0 } name ? name : "Unnamed fault",
-        Method = rule.Method.Trim().ToUpperInvariant(),
-        Path = rule.Path.Trim(),
-    };
 
     private static string NewId() => Guid.NewGuid().ToString("N")[..8];
 
