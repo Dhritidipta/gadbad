@@ -10,7 +10,8 @@ namespace Gadbad.Storage;
 /// </summary>
 public sealed class DataFolder(string path, ILogger<DataFolder> logger)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    /// <summary>How rules, settings and the tape look in a file.</summary>
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         RespectNullableAnnotations = true,

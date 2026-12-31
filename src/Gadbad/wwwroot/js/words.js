@@ -4,6 +4,7 @@ export const KINDS = {
   delay: { label: 'Delay', note: 'Hold the request first.' },
   status: { label: 'Error status', note: 'The API never sees it.' },
   drop: { label: 'Drop', note: 'Close without an answer.' },
+  loseAnswer: { label: 'Lose the answer', note: 'The API does the work, your app never hears.' },
   cutOff: { label: 'Cut off', note: 'Send half the answer.' },
   drip: { label: 'Slow drip', note: 'Send it a little at a time.' },
   mangle: { label: 'Mangle JSON', note: 'Valid, but not as expected.' },
@@ -21,6 +22,15 @@ export const VERDICTS = {
   shaky: { mark: '!', label: 'shaky' },
   good: { mark: '✓', label: 'good' },
   watching: { mark: '…', label: 'in progress' },
+};
+
+/** The kinds of trouble on the map, each with the fault that the page suggests for it. */
+export const TROUBLES = {
+  slow: { label: 'Slow', fault: { kind: 'delay', delayMs: 15000 } },
+  error: { label: 'Error', fault: { kind: 'status', statusCode: 503, retryAfterSeconds: 2 } },
+  noAnswer: { label: 'No answer', fault: { kind: 'drop' } },
+  lostAnswer: { label: 'Answer lost', fault: { kind: 'loseAnswer' } },
+  oddData: { label: 'Odd data', fault: { kind: 'mangle', mangle: 'nulls' } },
 };
 
 export function duration(ms) {
@@ -41,6 +51,7 @@ export function describeFault(fault) {
     case 'status':
       return `Answer ${fault.statusCode}${fault.retryAfterSeconds === null ? '' : `, retry after ${fault.retryAfterSeconds} s`}`;
     case 'drop': return 'Close the connection without an answer';
+    case 'loseAnswer': return 'Let the API answer, then lose it';
     case 'cutOff': return 'Close the connection halfway through';
     case 'drip': return `Send ${fault.bytesPerSecond} bytes a second`;
     default: return MANGLES[fault.mangle];
@@ -55,6 +66,7 @@ export function describeOutcome(exchange) {
     case 'pending': return { text: exchange.forwardedMs === null ? 'Waiting' : 'Waiting for the API', tone: '' };
     case 'refused': return { text: `Refused with ${exchange.status}${because}`, tone: 'bad' };
     case 'dropped': return { text: `Dropped${because}`, tone: 'bad' };
+    case 'answerLost': return { text: `The API answered ${exchange.lostStatus}, and the answer was lost${because}`, tone: 'bad' };
     case 'cutOff': return { text: `Cut off${because}`, tone: 'bad' };
     case 'apiDown': return { text: 'The API did not answer', tone: 'bad' };
     case 'clientGone': return { text: `Client stopped waiting${names ? ` during "${names}"` : ''}`, tone: 'bad' };

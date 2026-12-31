@@ -125,9 +125,12 @@ button.address:hover, input.address:hover { border-color: var(--ink); }
 .rules:empty { display: none; }
 #rules-empty { margin: .5rem 0 1rem; }
 
-.scenes { margin-top: .5rem; }
-.scenes button { display: block; width: 100%; padding: .5rem .625rem; margin: 0 -.625rem; width: calc(100% + 1.25rem); border: 0; border-radius: 4px; background: none; text-align: left; }
-.scenes button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.scenes { margin: .5rem 0; }
+.scenes li { display: flex; align-items: center; }
+.scenes .scene { flex: 1; min-width: 0; padding: .5rem .625rem; margin: 0 -.625rem; border: 0; border-radius: 4px; background: none; text-align: left; overflow-wrap: anywhere; }
+.scenes .link { margin-left: .75rem; }
+#keep-scene, #save-rules { margin-left: -.25rem; }
+.scenes .scene:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .scenes strong { display: block; font-weight: 600; }
 .scenes span { font-size: .875rem; color: var(--ink-soft); }
 
@@ -170,6 +173,15 @@ button.address:hover, input.address:hover { border-color: var(--ink); }
 .attempts .fine { fill: var(--green); }
 .attempts .flying { fill: none; stroke: var(--ink-soft); stroke-width: 2; }
 .attempts .took { stroke: var(--amber-mark); stroke-width: 5; }
+
+/* Coverage */
+#coverage-note { max-width: 40rem; padding: 1rem 0 .75rem; }
+.coverage th[scope="row"] { font: .875rem var(--mono); color: var(--ink); overflow-wrap: anywhere; border-color: var(--grid); }
+.coverage th[scope="row"] b { font-weight: 600; }
+.coverage td, .coverage td:first-child { font: inherit; font-size: .9375rem; white-space: nowrap; }
+.coverage tbody tr { cursor: auto; }
+.coverage tbody tr:hover { background: none; }
+.coverage .link { margin-left: -.25rem; }
 
 /* Requests */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: 1rem 0 .75rem; }
@@ -233,10 +245,7 @@ pre { margin-top: .75rem; max-height: 22rem; padding: .75rem; border: 1.5px soli
 @media (max-width: 56rem) {
   .columns { grid-template-columns: minmax(0, 1fr); }
   .results { border-left: 0; border-top: 1.5px solid var(--rule); }
-  .report-foot { padding-top: .5rem; }
-.report-foot .link { margin-left: -.25rem; }
-
-.incidents > li { grid-template-columns: minmax(0, 1fr); }
+  .incidents > li { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 40rem) {

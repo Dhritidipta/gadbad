@@ -1,5 +1,6 @@
 using Gadbad.Api;
 using Gadbad.Storage;
+using Gadbad.Traffic;
 
 namespace Gadbad;
 
@@ -17,6 +18,9 @@ public sealed record Options
     public string Data { get; init; } = DataFolder.DefaultPath();
 
     public bool NoOpen { get; init; }
+
+    /// <summary>How many requests are remembered.</summary>
+    public int MaxTraffic { get; init; } = TrafficLog.DefaultCapacity;
 
     public Addresses Addresses => new($"http://localhost:{Port}", $"http://localhost:{ProxyPort}", $"http://localhost:{DemoPort}");
 

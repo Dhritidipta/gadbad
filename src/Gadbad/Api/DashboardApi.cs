@@ -15,6 +15,8 @@ public static class DashboardApi
     /// <summary>Every change must carry this header. Other websites can't send it here, so they can't change anything.</summary>
     public const string GuardHeader = "X-Gadbad-Client";
 
+    private const int MaxSceneName = 60;
+
     public static void Map(IEndpointRouteBuilder routes, int port)
     {
         var api = routes.MapGroup("/api").RequireHost($"*:{port}").AddEndpointFilter(RequireGuardHeader);
@@ -32,7 +34,12 @@ public static class DashboardApi
         api.MapPut("/rules/{id}", ReplaceRule);
         api.MapDelete("/rules/{id}", DeleteRule);
         api.MapPost("/rules/{id}/reset", ResetRule);
+        api.MapPost("/scenes", KeepScene);
         api.MapPost("/scenes/{id}", PlayScene);
+        api.MapDelete("/scenes/{id}", (string id, SettingsStore settings) =>
+        {
+            settings.Update(s => s with { Scenes = [.. s.Scenes.Where(scene => scene.Id != id)] });
+        });
 
         api.MapGet("/traffic", (TrafficLog traffic) => traffic.All());
         api.MapDelete("/traffic", (TrafficLog traffic) => traffic.Clear());
@@ -40,6 +47,18 @@ public static class DashboardApi
         api.MapPost("/traffic/{id:long}/resend", ResendAsync);
 
         api.MapGet("/coping", (TrafficLog traffic, TimeProvider clock) => CopingAnalyst.FindIncidents(traffic.All(), clock.GetUtcNow()));
+
+        api.MapGet("/report", (TrafficLog traffic, SettingsStore settings, FaultPlanner planner, TimeProvider clock) =>
+        {
+            var hits = planner.Hits();
+            return TypedResults.Text(
+                CopingReport.Write(
+                    CopingAnalyst.FindIncidents(traffic.All(), clock.GetUtcNow()),
+                    settings.Current.Rules.Select(rule => new RuleUse(rule, hits.GetValueOrDefault(rule.Id)))),
+                "text/markdown");
+        });
+
+        api.MapGet("/coverage", (TrafficLog traffic, TimeProvider clock) => CoverageMap.Draw(traffic.All(), clock.GetUtcNow()));
 
         api.MapDelete("/tape", (TapeRecorder tape, EventStream events) =>
         {
@@ -73,7 +92,7 @@ public static class DashboardApi
             [.. current.Rules.Select(r => new RuleView(r, hits.GetValueOrDefault(r.Id)))],
             tape.Count,
             clients.IsRunning,
-            Scenes.All);
+            [.. current.Scenes, .. Scenes.All]);
     }
 
     private static Results<Ok<string>, ValidationProblem> ChangeTarget(TargetChange change, SettingsStore settings, Addresses addresses)
@@ -90,7 +109,7 @@ public static class DashboardApi
     /// <summary>Sets every rule at once. The dashboard uses it to undo, and test suites can use it to set up a case.</summary>
     private static Results<Ok<IReadOnlyList<FaultRule>>, ValidationProblem> ReplaceAllRules(List<FaultRule> rules, SettingsStore settings)
     {
-        var tidy = rules.Select(r => Tidy(r) with { Id = r.Id.Length > 0 ? r.Id : NewId() }).ToList();
+        var tidy = rules.Select(r => r.Tidied() with { Id = r.Id.Length > 0 ? r.Id : NewId() }).ToList();
         if (tidy.Select(FaultRuleValidator.Validate).FirstOrDefault(e => e.Count > 0) is { } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -106,7 +125,7 @@ public static class DashboardApi
 
     private static Results<Ok<FaultRule>, ValidationProblem> AddRule(FaultRule rule, SettingsStore settings)
     {
-        rule = Tidy(rule) with { Id = NewId() };
+        rule = rule.Tidied() with { Id = NewId() };
         if (FaultRuleValidator.Validate(rule) is { Count: > 0 } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -118,7 +137,7 @@ public static class DashboardApi
 
     private static Results<Ok<FaultRule>, NotFound, ValidationProblem> ReplaceRule(string id, FaultRule rule, SettingsStore settings)
     {
-        rule = Tidy(rule) with { Id = id };
+        rule = rule.Tidied() with { Id = id };
         if (FaultRuleValidator.Validate(rule) is { Count: > 0 } errors)
         {
             return TypedResults.ValidationProblem(errors);
@@ -145,10 +164,33 @@ public static class DashboardApi
         events.Publish("settings", new { });
     }
 
+    /// <summary>Keeps the current rules under a name. A scene of the same name is replaced.</summary>
+    private static Results<Ok<Scene>, ValidationProblem> KeepScene(NewScene request, SettingsStore settings)
+    {
+        var name = request.Name.Trim();
+        var rules = settings.Current.Rules;
+        if (name.Length is 0 or > MaxSceneName)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = [$"Give the scene a name of up to {MaxSceneName} characters."] });
+        }
+
+        if (rules.Count == 0)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["rules"] = ["Add a fault first. A scene keeps the faults you have."] });
+        }
+
+        var scene = new Scene(NewId(), name, string.Join(", ", rules.Select(r => r.Name)), rules) { IsOwn = true };
+        settings.Update(s => s with
+        {
+            Scenes = [.. s.Scenes.Where(old => !old.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), scene],
+        });
+        return TypedResults.Ok(scene);
+    }
+
     /// <summary>A scene replaces the rules, so that what happens is what the scene describes.</summary>
     private static Results<Ok, NotFound> PlayScene(string id, SettingsStore settings, FaultPlanner planner)
     {
-        if (Scenes.All.FirstOrDefault(s => s.Id == id) is not { } scene)
+        if (settings.Current.Scenes.Concat(Scenes.All).FirstOrDefault(s => s.Id == id) is not { } scene)
         {
             return TypedResults.NotFound();
         }
@@ -194,13 +236,6 @@ public static class DashboardApi
         detail.RequestBody.Length == 0 || detail.RequestBody is { Text: not null, Truncated: false };
 
     public static IReadOnlyList<FaultRule> WithIds(IEnumerable<FaultRule> rules) => [.. rules.Select(r => r with { Id = NewId() })];
-
-    private static FaultRule Tidy(FaultRule rule) => rule with
-    {
-        Name = rule.Name.Trim() is { Length: > 0 } name ? name : "Unnamed fault",
-        Method = rule.Method.Trim().ToUpperInvariant(),
-        Path = rule.Path.Trim(),
-    };
 
     private static string NewId() => Guid.NewGuid().ToString("N")[..8];
 

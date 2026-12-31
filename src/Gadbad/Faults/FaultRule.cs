@@ -17,6 +17,9 @@ public enum FaultKind
     /// <summary>Send the real answer a few bytes at a time.</summary>
     Drip,
 
+    /// <summary>Let the real API do its work, then close the connection without passing on what it answered.</summary>
+    LoseAnswer,
+
     /// <summary>Damage the JSON in the real answer while keeping it valid JSON.</summary>
     Mangle,
 }
@@ -69,4 +72,12 @@ public sealed record FaultRule
     public int? MaxHits { get; init; }
 
     public FaultSettings Fault { get; init; } = new();
+
+    /// <summary>The same rule without stray spaces, and with a name.</summary>
+    public FaultRule Tidied() => this with
+    {
+        Name = Name.Trim() is { Length: > 0 } name ? name : "Unnamed fault",
+        Method = Method.Trim().ToUpperInvariant(),
+        Path = Path.Trim(),
+    };
 }

@@ -8,8 +8,8 @@ public sealed class FaultPlanner(Random random)
     private readonly Dictionary<string, PathPattern> _patterns = [];
 
     /// <summary>
-    /// Rules apply from top to bottom. Delays add up. An error status or a dropped connection ends the
-    /// request, so rules below it are not reached.
+    /// Rules apply from top to bottom. Delays add up. An error status, a dropped connection or a lost
+    /// answer ends the request, so rules below it are not reached.
     /// </summary>
     public FaultPlan Plan(IEnumerable<FaultRule> rules, string method, string path)
     {
@@ -29,7 +29,7 @@ public sealed class FaultPlanner(Random random)
                 applied.Add(new AppliedFault(rule.Id, rule.Name, rule.Fault.Kind));
                 plan = Add(plan, rule.Fault);
 
-                if (plan.Drop || plan.Status is not null)
+                if (plan.Drop || plan.LoseAnswer || plan.Status is not null)
                 {
                     break;
                 }
@@ -101,6 +101,7 @@ public sealed class FaultPlanner(Random random)
         FaultKind.Delay => plan with { DelayMs = plan.DelayMs + DelayFor(fault) },
         FaultKind.Status => plan with { Status = fault },
         FaultKind.Drop => plan with { Drop = true },
+        FaultKind.LoseAnswer => plan with { LoseAnswer = true },
         FaultKind.CutOff => plan with { CutOff = true },
         FaultKind.Drip => plan with { BytesPerSecond = Math.Min(plan.BytesPerSecond ?? int.MaxValue, fault.BytesPerSecond) },
         FaultKind.Mangle => plan with { Mangle = fault.Mangle },

@@ -43,6 +43,21 @@ public class DashboardApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Writes_the_report_as_Markdown()
+    {
+        await using var host = await GadbadHost.StartAsync(
+            new FaultRule { Id = "a", Name = "Busy *now*", Path = "/items", MaxHits = 1, Fault = new() { Kind = FaultKind.Status } });
+        await host.Client.GetAsync("/items");
+        await host.Client.GetAsync("/items");
+        await host.LatestAsync();
+
+        var report = await host.Dashboard.GetStringAsync("/api/report");
+
+        Assert.Contains(@"- Busy \*now\*: 100% of any method `/items`, struck 1 time", report, StringComparison.Ordinal);
+        Assert.Contains("`GET /items` (unnamed client, 2 attempts in", report, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("localhost:5000")]
     [InlineData("ftp://localhost")]
@@ -115,6 +130,29 @@ public class DashboardApiTests
         var second = await host.LatestAsync();
         Assert.Equal(first.Id + 1, second.Id);
         Assert.Equal(first.BodyHash, second.BodyHash);
+    }
+
+    [Fact]
+    public async Task Keeps_plays_and_deletes_a_scene_of_your_own()
+    {
+        await using var host = await GadbadHost.StartAsync(new FaultRule { Name = "Slow till" }, new FaultRule { Name = "Lost bill" });
+
+        using var nameless = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("  "));
+        Assert.Equal(HttpStatusCode.BadRequest, nameless.StatusCode);
+        using var first = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("Rush"));
+        using var second = await host.Dashboard.PostAsJsonAsync("/api/scenes", new NewScene("rush "));
+        var kept = await second.Content.ReadFromJsonAsync<Scene>(GadbadHost.Json);
+        await host.Dashboard.PutAsJsonAsync("/api/rules", Array.Empty<FaultRule>(), GadbadHost.Json);
+        await host.RestartAsync();
+
+        using var played = await host.Dashboard.PostAsync($"/api/scenes/{kept!.Id}", null);
+        var state = await host.Dashboard.GetFromJsonAsync<StateView>("/api/state", GadbadHost.Json);
+        Assert.Equal(["Slow till", "Lost bill"], state!.Rules.Select(r => r.Rule.Name));
+        Assert.Equal(["rush"], state.Scenes.Where(s => s.IsOwn).Select(s => s.Name));
+
+        using var deleted = await host.Dashboard.DeleteAsync($"/api/scenes/{kept.Id}");
+        state = await host.Dashboard.GetFromJsonAsync<StateView>("/api/state", GadbadHost.Json);
+        Assert.DoesNotContain(state!.Scenes, s => s.IsOwn);
     }
 
     [Fact]

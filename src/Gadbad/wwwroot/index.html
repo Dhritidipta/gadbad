@@ -54,7 +54,7 @@
           <li><span class="key key-tape"></span>From the tape</li>
         </ul>
         <div class="chart-actions">
-          <button type="button" class="button" id="sample"></button>
+          <button type="button" class="button" id="sample" hidden></button>
           <button type="button" class="button quiet" id="pause" aria-pressed="false">Pause</button>
         </div>
       </div>
@@ -78,11 +78,14 @@
         <h3>Or set a scene</h3>
         <p class="note">A scene replaces the faults above.</p>
         <ul class="scenes" id="scenes"></ul>
+        <button type="button" class="link" id="keep-scene">Keep these faults as a scene</button>
+        <button type="button" class="link" id="save-rules">Save them as a file</button>
       </section>
 
       <section class="results" aria-label="Results">
         <div class="tabs" role="tablist" aria-label="Results">
           <button type="button" role="tab" id="tab-coping" aria-controls="panel-coping" aria-selected="true">How your app coped</button>
+          <button type="button" role="tab" id="tab-coverage" aria-controls="panel-coverage" aria-selected="false" tabindex="-1">What is left to try</button>
           <button type="button" role="tab" id="tab-traffic" aria-controls="panel-traffic" aria-selected="false" tabindex="-1">Requests</button>
         </div>
 
@@ -91,6 +94,14 @@
           <p class="report-foot" id="report-foot" hidden><button type="button" class="link" id="copy-report">Copy this as Markdown</button></p>
           <ul class="incidents" id="incidents" aria-label="Failures and what happened next"></ul>
           <p class="empty" id="coping-empty">No failures yet. When a request fails, this shows whether your app tried again, how long it paused, and whether the retry was safe.</p>
+        </div>
+
+        <div role="tabpanel" id="panel-coverage" aria-labelledby="tab-coverage" tabindex="0" hidden>
+          <p class="note" id="coverage-note">Every endpoint your app has used, and the trouble it has met there. The mark is the worst that your app did about it.</p>
+          <div class="table-scroll">
+            <table class="coverage" id="coverage" aria-describedby="coverage-note"></table>
+          </div>
+          <p class="empty" id="coverage-empty">No requests yet. Use your app through the proxy, and its endpoints appear here.</p>
         </div>
 
         <div role="tabpanel" id="panel-traffic" aria-labelledby="tab-traffic" tabindex="0" hidden>

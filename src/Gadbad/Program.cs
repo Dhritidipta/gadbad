@@ -2,7 +2,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Sockets;
 using Gadbad;
+using Gadbad.Run;
 using Microsoft.AspNetCore.Connections;
+
+if (args is ["run", .. var rest])
+{
+    return await RunCommand.ExecuteAsync(rest, Console.Out, Console.Error);
+}
 
 Options options;
 WebApplication app;
